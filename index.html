@@ -188,7 +188,16 @@ function checkLocalOptions(event) {
 }
 
 function esc(str) {
-  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// Only real web addresses may become links; anything else (such as javascript:) is dropped.
+function webUrl(value) {
+  try {
+    if (!value) return '';
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : 'https://' + value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+  } catch (e) { return ''; }
 }
 
 function renderStars(rating) {
@@ -221,17 +230,18 @@ function renderProviderCards(candidates, zip) {
       <div class="provider-card-body">
         ${locationLine ? `<div class="provider-card-detail">📍 ${esc(locationLine)}</div>` : c.address ? `<div class="provider-card-detail">📍 ${esc(c.address)}</div>` : ''}
         ${c.phone ? `<div class="provider-card-detail">📞 <a href="tel:${esc(c.phone)}" class="provider-card-tel">${esc(c.phone)}</a></div>` : ''}
-        ${c.website ? `<div class="provider-card-detail">🌐 <a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer" class="provider-card-web">${esc(c.website.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a></div>` : ''}
+        ${webUrl(c.website) ? `<div class="provider-card-detail">🌐 <a href="${esc(webUrl(c.website))}" target="_blank" rel="noopener noreferrer" class="provider-card-web">${esc(c.website.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a></div>` : ''}
       </div>
       <div class="provider-card-actions">
-        <button class="provider-card-contact" onclick="requestContact(this, ${c.id != null ? c.id : 'null'}, '${esc(c.providerName)}')">Request Contact Through ElderDays</button>
-        ${c.mapsUrl ? `<a class="provider-card-maps" href="${esc(c.mapsUrl)}" target="_blank" rel="noopener noreferrer">View on Maps ↗</a>` : ''}
+        <button class="provider-card-contact" data-candidate-id="${esc(c.id)}" onclick="requestContact(this)">Request Contact Through ElderDays</button>
+        ${webUrl(c.mapsUrl) ? `<a class="provider-card-maps" href="${esc(webUrl(c.mapsUrl))}" target="_blank" rel="noopener noreferrer">View on Maps ↗</a>` : ''}
       </div>
     </div>`;
   }).join('');
 }
 
-function requestContact(btn, candidateId, providerName) {
+function requestContact(btn) {
+  const candidateId = btn.dataset.candidateId ? Number(btn.dataset.candidateId) : null;
   btn.disabled = true;
   btn.textContent = '✓ Request sent';
   btn.classList.add('sent');
@@ -1298,7 +1308,7 @@ async function submitProviderRequest(event) {
 
       if (logoUrl) {
         const img = document.createElement('img');
-        img.src = decodeURIComponent(logoUrl);
+        img.src = logoUrl;
         img.alt = agency || 'Agency Logo';
         img.style.cssText = 'height:36px;max-width:160px;object-fit:contain;';
         img.onerror = function () { img.style.display = 'none'; };
@@ -1307,7 +1317,7 @@ async function submitProviderRequest(event) {
 
       if (agency) {
         const name = document.createElement('span');
-        name.textContent = decodeURIComponent(agency);
+        name.textContent = agency;
         name.style.cssText = 'font-weight:700;font-size:1rem;color:var(--sage);';
         bar.appendChild(name);
       }
@@ -1318,7 +1328,7 @@ async function submitProviderRequest(event) {
     // Update eyebrow text
     if (agency) {
       const eyebrow = header.querySelector('.eyebrow');
-      if (eyebrow) eyebrow.textContent = decodeURIComponent(agency);
+      if (eyebrow) eyebrow.textContent = agency;
     }
 
     // Add tagline below h1 if provided
@@ -1326,7 +1336,7 @@ async function submitProviderRequest(event) {
       const h1 = header.querySelector('h1');
       if (h1) {
         const sub = document.createElement('p');
-        sub.textContent = decodeURIComponent(tagline);
+        sub.textContent = tagline;
         sub.style.cssText = 'font-size:0.875rem;color:var(--text-muted);margin-top:0.35rem;';
         h1.insertAdjacentElement('afterend', sub);
       }
@@ -1336,7 +1346,10 @@ async function submitProviderRequest(event) {
     if (agency) {
       const poweredBy = document.querySelector('.powered-by');
       if (poweredBy) {
-        poweredBy.innerHTML = `A free resource from <strong>${decodeURIComponent(agency)}</strong> &mdash; helping families navigate senior care with confidence.`;
+        // The name comes from the web address, so it must only ever be added as text.
+        const name = document.createElement('strong');
+        name.textContent = agency;
+        poweredBy.replaceChildren('A free resource from ', name, ' — helping families navigate senior care with confidence.');
       }
     }
   });
